@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Free FM - Professional</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+
+    <style>
+        :root { --main: #ff4757; --dark: #2f3542; }
+        body { font-family: sans-serif; background: #f1f2f6; margin: 0; padding-bottom: 80px; }
+        .nav { background: var(--main); color: white; padding: 15px; text-align: center; position: sticky; top: 0; z-index: 100; }
+        .dashboard { background: var(--dark); color: #f1c40f; padding: 10px; display: flex; justify-content: space-around; font-size: 12px; }
+        .container { max-width: 500px; margin: auto; padding: 15px; }
+        
+        .card { background: white; padding: 20px; border-radius: 15px; margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        input, textarea, select { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; }
+        
+        .btn-auth { background: #4285F4; color: white; border: none; padding: 10px; border-radius: 5px; width: 100%; cursor: pointer; margin-bottom: 15px; }
+        .btn-pub { background: var(--main); color: white; border: none; padding: 15px; border-radius: 10px; width: 100%; font-weight: bold; cursor: pointer; }
+        .btn-pub:disabled { background: #ccc; }
+
+        .story-card { background: white; padding: 15px; border-radius: 12px; margin-bottom: 10px; border-left: 5px solid var(--main); }
+        .word-tag { font-size: 11px; font-weight: bold; color: #ff4757; }
+    </style>
+</head>
+<body>
+
+<div class="nav"><h2>My Free FM</h2></div>
+
+<div class="dashboard">
+    <span>🪙 Coins: <b id="d-coins">0</b></span>
+    <span>📈 Earned: <b id="d-pay">₹0</b></span>
+    <span>✍️ Ep: <b id="d-ep">0</b></span>
+</div>
+
+<div class="container">
+    <div id="login-section" class="card">
+        <button class="btn-auth" onclick="login()">Login with Google to Start Earning</button>
+    </div>
+
+    <div id="write-section" class="card" style="display:none;">
+        <h3 style="margin:0;">Writer Panel</h3>
+        <input type="text" id="p-title" placeholder="Episode Title">
+        <span id="w-count" class="word-tag">Words: 0 / 2000</span>
+        <textarea id="p-content" rows="6" placeholder="Write 2000+ words..." oninput="check()"></textarea>
+        <button id="p-btn" class="btn-pub" onclick="publish()" disabled>Low Word Count</button>
+    </div>
+
+    <div id="feed"></div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyAjz2-x8F_THDBZ_oVh5A3JfsaSDjKGA20",
+        authDomain: "myfreefm-42524.firebaseapp.com",
+        projectId: "myfreefm-42524",
+        storageBucket: "myfreefm-42524.firebasestorage.app",
+        messagingSenderId: "895610193631",
+        appId: "1:895610193631:web:3c5aac25641593a7008b6a"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    const auth = firebase.auth();
+
+    let currentUser = null;
+
+    // Login Logic
+    function login() {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        auth.signInWithPopup(provider);
+    }
+
+    auth.onAuthStateChanged(user => {
+        if(user) {
+            currentUser = user;
+            document.getElementById('login-section').style.display = 'none';
+            document.getElementById('write-section').style.display = 'block';
+            loadData();
+        }
+    });
+
+    function check() {
+        const text = document.getElementById('p-content').value.trim();
+        const words = text === "" ? 0 : text.split(/\s+/).length;
+        document.getElementById('w-count').innerText = `Words: ${words} / 2000`;
+        document.getElementById('p-btn').disabled = words < 2000;
+        if(words >= 2000) document.getElementById('p-btn').innerText = "Publish Now";
+    }
+
+    async function publish() {
+        await db.collection("stories").add({
+            title: document.getElementById('p-title').value,
+            content: document.getElementById('p-content').value,
+            authorId: currentUser.uid,
+            authorName: currentUser.displayName,
+            likes: 0,
+            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        alert("Published!");
+        location.reload();
+    }
+
+    function loadData() {
+        db.collection("stories").orderBy("timestamp", "desc").onSnapshot(snap => {
+            const feed = document.getElementById('feed');
+            feed.innerHTML = "";
+            let myEp = 0, totalL = 0;
+
+            snap.forEach(doc => {
+                const d = doc.data();
+                if(d.authorId === currentUser.uid) { 
+                    myEp++; 
+                    totalL += (d.likes || 0);
+                }
+                feed.innerHTML += `<div class="story-card"><b>${d.title}</b><p>${d.authorName}</p></div>`;
+            });
+
+            document.getElementById('d-ep').innerText = myEp;
+            let rate = (totalL > myEp) ? 20 : 10;
+            document.getElementById('d-pay').innerText = "₹" + (Math.floor(myEp/100) * rate);
+        });
+    }
+</script>
+</body>
+</html>
